@@ -1,0 +1,26 @@
+FIELD_MAP = {
+    "cash": ["MONETARYFUNDS", "MONEY_CAP", "货币资金"],
+    "financial": ["TRADE_FINASSET", "交易性金融资产"],
+    "inventory": ["INVENTORY", "存货"],
+    "currentAsset": ["TOTAL_CURRENT_ASSETS", "TOTAL_CURRENT_ASSET", "流动资产合计"],
+    "totalAsset": ["TOTAL_ASSETS", "TOTAL_ASSET", "资产总计"],
+    "currentDebt": ["TOTAL_CURRENT_LIAB", "TOTAL_CURRENT_LIABILITY", "流动负债合计"],
+    "totalDebt": ["TOTAL_LIABILITIES", "TOTAL_LIABILITY", "负债合计"],
+    "equity": ["TOTAL_EQUITY", "TOTAL_PARENT_EQUITY", "TOTAL_OWNER_EQUITY", "所有者权益合计", "股东权益合计"],
+
+    "revenue": ["TOTAL_OPERATE_INCOME", "OPERATE_INCOME", "营业总收入", "营业收入"],
+    "cost": ["OPERATE_COST", "营业成本"],
+    "salesFee": ["SALE_EXPENSE", "销售费用"],
+    "manageFee": ["MANAGE_EXPENSE", "管理费用"],
+    "rdFee": ["RESEARCH_EXPENSE", "研发费用"],
+    "financeFee": ["FINANCE_EXPENSE", "财务费用"],
+    "profit": ["OPERATE_PROFIT", "营业利润"],
+    "totalProfit": ["TOTAL_PROFIT", "利润总额"],
+    "netProfit": ["NETPROFIT", "NET_PROFIT", "净利润"],
+    "interest": ["INTEREST_EXPENSE", "利息费用"],
+
+    "opNetCash": ["NETCASH_OPERATE", "NET_CASHFLOW_OPERATE", "经营活动产生的现金流量净额"],
+    "investNetCash": ["NETCASH_INVEST", "NET_CASHFLOW_INVEST", "投资活动产生的现金流量净额"],
+    "financeNetCash": ["NETCASH_FINANCE", "NET_CASHFLOW_FINANCE", "筹资活动产生的现金流量净额"],
+    "endCashEq": ["CCE_END", "END_CCE", "期末现金及现金等价物余额"],
+}

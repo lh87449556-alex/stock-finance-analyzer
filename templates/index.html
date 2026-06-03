@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>股票代码版财务分析工具 V6</title>
+<link rel="stylesheet" href="/static/style.css">
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body>
+<div class="container">
+  <h1>股票代码版财务分析工具 V6</h1>
+  <p class="desc">新增：同行对比分析。</p>
+
+  <div class="search">
+    <input id="symbol" value="603288" placeholder="股票代码，如 603288">
+    <input id="year" value="2024" placeholder="年份，如 2024">
+    <button onclick="analyze()">单公司分析</button>
+    <button onclick="exportPdf()">导出PDF研报</button>
+    <br>
+    <input id="peers" class="wide" value="603288,600872,603027,600305" placeholder="同行股票代码，用英文逗号分隔">
+    <button onclick="peerCompare()">同行对比</button>
+    <p id="status">先做单公司分析，也可以直接做同行对比。</p>
+  </div>
+
+  <div id="warnings"></div>
+  <div id="analysisBox"></div>
+  <div id="result"></div>
+  <div id="peerBox"></div>
+
+  <section id="trendSection" style="display:none;">
+    <h2>五、五年趋势分析</h2>
+    <div class="chart-grid">
+      <div class="chart-card"><canvas id="revChart"></canvas></div>
+      <div class="chart-card"><canvas id="profitChart"></canvas></div>
+      <div class="chart-card"><canvas id="debtChart"></canvas></div>
+      <div class="chart-card"><canvas id="cashChart"></canvas></div>
+    </div>
+  </section>
+
+  <details class="debug">
+    <summary>查看接口字段和原始数据</summary>
+    <pre id="debugText"></pre>
+  </details>
+</div>
+
+<script>
+let charts = [];
+function destroyCharts(){ charts.forEach(c => c.destroy()); charts = []; }
+function money(v){return v===null || v===undefined ? "未识别" : Number(v).toFixed(2)+" 亿元";}
+function pct(v){return v===null || v===undefined ? "未识别" : Number(v).toFixed(2)+"%";}
+function times(v){return v===null || v===undefined ? "未识别" : Number(v).toFixed(2)+" 倍";}
+function card(title,value,txt,style="good"){ return `<div class="card"><h3>${title}</h3><div class="value ${style}">${value}</div><p>${txt}</p></div>`; }
+
+async function analyze(){
+  const symbol = document.getElementById("symbol").value.trim();
+  const year = document.getElementById("year").value.trim();
+  document.getElementById("status").innerText = "正在调用接口，请稍等...";
+  const res = await fetch(`/api/analyze?symbol=${encodeURIComponent(symbol)}&year=${encodeURIComponent(year)}`);
+  const json = await res.json();
+  if(json.error){ document.getElementById("status").innerText = "分析失败：" + json.error; return; }
+  document.getElementById("status").innerText = "分析完成。";
+  render(json);
+}
+
+function exportPdf(){
+  const symbol = document.getElementById("symbol").value.trim();
+  const year = document.getElementById("year").value.trim();
+  window.open(`/api/export_pdf?symbol=${encodeURIComponent(symbol)}&year=${encodeURIComponent(year)}`, "_blank");
+}
+
+async function peerCompare(){
+  const symbols = document.getElementById("peers").value.trim();
+  const year = document.getElementById("year").value.trim();
+  document.getElementById("status").innerText = "正在进行同行对比，请稍等...";
+  const res = await fetch(`/api/peer_compare?symbols=${encodeURIComponent(symbols)}&year=${encodeURIComponent(year)}`);
+  const json = await res.json();
+  document.getElementById("status").innerText = "同行对比完成。";
+  renderPeer(json);
+}
+
+function renderAnalysis(a){
+  if(!a){ document.getElementById("analysisBox").innerHTML = ""; return; }
+  let html = `<section><h2>零、AI自动解读</h2><div class="analysis-card"><h3>综合结论</h3><p>${a.summary}</p>`;
+  if(a.conclusions && a.conclusions.length) html += `<h3>主要亮点</h3><ul>${a.conclusions.map(x=>`<li>${x}</li>`).join("")}</ul>`;
+  if(a.risks && a.risks.length) html += `<h3>风险提示</h3><ul>${a.risks.map(x=>`<li>${x}</li>`).join("")}</ul>`;
+  if(a.suggestions && a.suggestions.length) html += `<h3>后续建议</h3><ul>${a.suggestions.map(x=>`<li>${x}</li>`).join("")}</ul>`;
+  html += `</div></section>`;
+  document.getElementById("analysisBox").innerHTML = html;
+}
+
+function render(json){
+  const d = json.data, r = json.ratios;
+  document.getElementById("warnings").innerHTML = json.warnings && json.warnings.length ? `<div class="warn">${json.warnings.map(x=>`<p>${x}</p>`).join("")}</div>` : "";
+  renderAnalysis(json.analysis);
+  document.getElementById("peerBox").innerHTML = "";
+  let html = "";
+  html += `<section><h2>一、短期偿债能力</h2><div class="grid">`;
+  html += card("流动比率", times(r.currentRatio), `流动资产 ${money(d.currentAsset)}，流动负债 ${money(d.currentDebt)}。`);
+  html += card("速动比率", times(r.quickRatio), `存货 ${money(d.inventory)}。`);
+  html += card("现金比率", times(r.cashRatio), `货币资金 ${money(d.cash)}，交易性金融资产 ${money(d.financial)}。`);
+  html += `</div></section>`;
+  html += `<section><h2>二、长期偿债能力</h2><div class="grid">`;
+  html += card("资产负债率", pct(r.debtRatio), `总资产 ${money(d.totalAsset)}，负债合计 ${money(d.totalDebt)}。`);
+  html += card("产权比率", times(r.equityRatio), `所有者权益 ${money(d.equity)}。`);
+  html += card("权益乘数", times(r.equityMultiplier), `资产总计 ÷ 所有者权益合计。`);
+  html += card("利息保障倍数", times(r.interestCover), `利润总额加利息费用后除以利息费用。`);
+  html += `</div></section>`;
+  html += `<section><h2>三、盈利能力</h2><div class="grid">`;
+  html += card("营业收入", money(d.revenue), `反映企业经营规模。`);
+  html += card("毛利率", pct(r.grossMargin), `营业成本 ${money(d.cost)}。`);
+  html += card("营业利润率", pct(r.operatingMargin), `营业利润 ${money(d.profit)}。`);
+  html += card("净利率", pct(r.netMargin), `净利润 ${money(d.netProfit)}。`);
+  html += card("期间费用率", pct(r.expenseRatio), `销售、管理、研发、财务费用合计占收入比例。`, "mid");
+  html += `</div></section>`;
+  html += `<section><h2>四、现金流能力</h2><div class="grid">`;
+  html += card("经营活动现金流净额", money(d.opNetCash), `经营活动产生的现金流量净额。`);
+  html += card("经营现金收入比", pct(r.cashRevenue), `经营活动现金流净额 ÷ 营业收入。`);
+  html += card("净利润现金保障倍数", times(r.cashProfit), `经营活动现金流净额 ÷ 净利润。`);
+  html += card("投资活动现金流净额", money(d.investNetCash), `投资活动产生的现金流量净额。`, "mid");
+  html += card("筹资活动现金流净额", money(d.financeNetCash), `筹资活动产生的现金流量净额。`, "mid");
+  html += card("期末现金及现金等价物", money(d.endCashEq), `期末现金及现金等价物余额。`);
+  html += `</div></section>`;
+  document.getElementById("result").innerHTML = html;
+  document.getElementById("debugText").textContent = JSON.stringify(json.debug, null, 2);
+  renderTrend(json.trend);
+}
+
+function renderTrend(t){
+  destroyCharts();
+  if(!t || !t.years || t.years.length === 0){ document.getElementById("trendSection").style.display = "none"; return; }
+  document.getElementById("trendSection").style.display = "block";
+  charts.push(new Chart(document.getElementById('revChart'), { type:'line', data:{labels:t.years,datasets:[{label:'营业收入（亿元）',data:t.revenue}]} }));
+  charts.push(new Chart(document.getElementById('profitChart'), { type:'line', data:{labels:t.years,datasets:[{label:'净利润（亿元）',data:t.net_profit}]} }));
+  charts.push(new Chart(document.getElementById('debtChart'), { type:'line', data:{labels:t.years,datasets:[{label:'资产负债率（%）',data:t.debt_ratio}]} }));
+  charts.push(new Chart(document.getElementById('cashChart'), { type:'line', data:{labels:t.years,datasets:[{label:'经营现金流（亿元）',data:t.op_cash}]} }));
+}
+
+function v(x, type){
+  if(x===null || x===undefined) return "未识别";
+  if(type==="money") return Number(x).toFixed(2);
+  if(type==="pct") return Number(x).toFixed(2)+"%";
+  if(type==="times") return Number(x).toFixed(2);
+  return x;
+}
+
+function renderPeer(json){
+  document.getElementById("analysisBox").innerHTML = "";
+  document.getElementById("result").innerHTML = "";
+  document.getElementById("trendSection").style.display = "none";
+  destroyCharts();
+  const rows = json.rows || [];
+  const a = json.analysis || {};
+  let html = `<section><h2>同行对比分析（${json.year}）</h2><div class="analysis-card"><h3>对比结论</h3><p>${a.summary || ""}</p>`;
+  if(a.highlights && a.highlights.length) html += `<h3>相对优势</h3><ul>${a.highlights.map(x=>`<li>${x}</li>`).join("")}</ul>`;
+  if(a.risks && a.risks.length) html += `<h3>风险提示</h3><ul>${a.risks.map(x=>`<li>${x}</li>`).join("")}</ul>`;
+  html += `</div></section>`;
+  html += `<section><div class="table-wrap"><table><thead><tr>
+    <th>股票</th><th>营业收入(亿)</th><th>净利润(亿)</th><th>毛利率</th><th>净利率</th><th>资产负债率</th><th>经营现金流(亿)</th><th>现金保障倍数</th>
+  </tr></thead><tbody>`;
+  rows.forEach(r=>{
+    html += `<tr>
+      <td>${r.symbol}${r.error ? "<br><span class='err'>"+r.error+"</span>" : ""}</td>
+      <td>${v(r.revenue,"money")}</td><td>${v(r.netProfit,"money")}</td><td>${v(r.grossMargin,"pct")}</td>
+      <td>${v(r.netMargin,"pct")}</td><td>${v(r.debtRatio,"pct")}</td><td>${v(r.opNetCash,"money")}</td><td>${v(r.cashProfit,"times")}</td>
+    </tr>`;
+  });
+  html += `</tbody></table></div></section>`;
+  html += `<section><h2>同行对比图</h2><div class="chart-grid"><div class="chart-card"><canvas id="peerRevenue"></canvas></div><div class="chart-card"><canvas id="peerMargin"></canvas></div></div></section>`;
+  document.getElementById("peerBox").innerHTML = html;
+  const labels = rows.map(x=>x.symbol);
+  charts.push(new Chart(document.getElementById('peerRevenue'), {type:'bar',data:{labels,datasets:[{label:'营业收入（亿元）',data:rows.map(x=>x.revenue)}]}}));
+  charts.push(new Chart(document.getElementById('peerMargin'), {type:'bar',data:{labels,datasets:[{label:'净利率（%）',data:rows.map(x=>x.netMargin)}]}}));
+}
+</script>
+</body>
+</html>
